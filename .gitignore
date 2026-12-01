@@ -1,0 +1,9 @@
+build
+.vscode
+.settings
+cmake
+.clangd
+CMakeLists.txt
+CMakePresets.json
+mx.scratch
+!.settings
