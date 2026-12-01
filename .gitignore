@@ -1,9 +1,20 @@
-build
-.vscode
-.settings
-cmake
-.clangd
-CMakeLists.txt
-CMakePresets.json
-mx.scratch
-!.settings
+# Build directories
+build/
+Debug/
+Release/
+
+# Compiled files
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+
+# IDE temporary files
+*.launch
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
