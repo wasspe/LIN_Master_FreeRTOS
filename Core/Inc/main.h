@@ -57,6 +57,12 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define StopButton_Pin GPIO_PIN_13
+#define StopButton_GPIO_Port GPIOC
+#define LowSpeedButton_Pin GPIO_PIN_14
+#define LowSpeedButton_GPIO_Port GPIOC
+#define HightSpeedButton_Pin GPIO_PIN_15
+#define HightSpeedButton_GPIO_Port GPIOC
 #define CS_Pin GPIO_PIN_7
 #define CS_GPIO_Port GPIOC
 
