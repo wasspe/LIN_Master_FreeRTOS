@@ -2,6 +2,8 @@
 #define LCD_DISPLAY_H
 
 #include <stdint.h>
+#include "cmsis_os.h"
+#include "i2c.h"
 
 /* 7-bit I2C address of the PCF8574 backpack: 0x27 (PCF8574) or 0x3F (PCF8574A) */
 #define LCD_ADDR 0x27

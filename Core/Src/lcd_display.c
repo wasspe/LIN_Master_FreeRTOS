@@ -1,5 +1,5 @@
 #include "lcd_display.h"
-#include "i2c.h"
+
 
 /* PCF8574 backpack pin mapping (most common):
    P0 = RS, P1 = RW, P2 = E, P3 = Backlight, P4..P7 = D4..D7 */
@@ -11,13 +11,7 @@
 /* Simple blocking delay using SysTick (needs SystemCoreClock to be correct) */
 static void delay_ms(uint32_t ms)
 {
-    SysTick->LOAD = (SystemCoreClock / 1000U) - 1U;
-    SysTick->VAL  = 0;
-    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
-    while (ms--) {
-        while (!(SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk)) {}
-    }
-    SysTick->CTRL = 0;
+    osDelay(ms);
 }
 
 /* Send ONE nibble (in the upper 4 bits) with an E pulse */

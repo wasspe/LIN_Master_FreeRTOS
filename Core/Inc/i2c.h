@@ -1,6 +1,9 @@
-#ifndef I2C_H
-#define I2C_H
+#ifndef MY_I2C_H
+#define MY_I2C_H
+
 #include "stm32f4xx.h"
+#include "cmsis_os.h"
+#include "i2c.h"
 
 #define I2C_TIMEOUT 10000
 
@@ -13,4 +16,4 @@ void I2C1_Stop(void);
 void I2C1_Write(uint8_t data);
 void I2C1_WriteMultiple(uint8_t *data, uint16_t size);
 
-#endif /* I2C_H */
+#endif

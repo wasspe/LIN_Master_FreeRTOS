@@ -1,5 +1,5 @@
 #include "LIN.h"
-#include "main.h"
+
 
 uint8_t pid_Calc (uint8_t ID){
   if (ID > 0x3F) Error_Handler();

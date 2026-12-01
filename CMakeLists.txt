@@ -36,7 +36,10 @@ add_executable(${CMAKE_PROJECT_NAME}
     Core/Src/LIN.c
     Core/Inc/LIN.h
     Core/Inc/i2c.h
-    Core/Src/i2c.c)
+    Core/Src/i2c.c
+    Core/Inc/lcd_display.h
+    Core/Src/lcd_display.c
+    )
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)

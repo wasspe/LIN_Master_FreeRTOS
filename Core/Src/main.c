@@ -18,12 +18,14 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "LIN.h"
 #include "cmsis_os.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "LIN.h"
+#include "lcd_display.h"
+#include "i2c.h"
+#include "stm32f4xx_hal_gpio.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,6 +35,15 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+/* button events */
+#define EVT_HIGH    0
+#define EVT_LOW     1
+#define EVT_STOP    2
+
+/* motor states */
+#define STATE_STOP  0
+#define STATE_LOW   1
+#define STATE_HIGH  2
 
 /* USER CODE END PD */
 
@@ -42,8 +53,6 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
-I2C_HandleTypeDef hi2c1;
-
 UART_HandleTypeDef huart1;
 
 /* Definitions for defaultTask */
@@ -106,15 +115,15 @@ osMutexId_t lcdMutexHandle;
 const osMutexAttr_t lcdMutex_attributes = {
   .name = "lcdMutex"
 };
+
 /* USER CODE BEGIN PV */
-int button = 0, transmit = 0;
+uint8_t currentState = STATE_STOP;      /* protected by stateMutex */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART1_UART_Init(void);
-static void MX_I2C1_Init(void);
 void StartDefaultTask(void *argument);
 void StartButtonTask(void *argument);
 void StartControlTask(void *argument);
@@ -128,18 +137,20 @@ void StartLcdTask(void *argument);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+static void show_state(uint8_t st)
+{
+  char *line;
 
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin){
-  static uint32_t last_tick = 0;
+  if (st == STATE_HIGH)     line = "Mode: HIGH SPEED";
+  else if (st == STATE_LOW) line = "Mode: LOW SPEED";
+  else                      line = "Mode: STOP";
 
-  if(GPIO_Pin == GPIO_PIN_13){
-    uint32_t now = HAL_GetTick();
-    if (now - last_tick < 50) return;   // ignore button bounce
-    last_tick = now;
-
-    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);   // toggle on-board LED
-    button = transmit = 1;                   // keep your LIN transmit
-  }
+  osMutexAcquire(lcdMutexHandle, osWaitForever);
+  lcd_set_cursor(0, 0);
+  lcd_print("LIN MASTER");
+  lcd_set_cursor(1, 0);
+  lcd_print(line);
+  osMutexRelease(lcdMutexHandle);
 }
 /* USER CODE END 0 */
 
@@ -160,7 +171,7 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-
+  I2C1_Init();
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -173,15 +184,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART1_UART_Init();
-  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
-
-  uint8_t TxData[20];
-  int indx = 1;
-  uint8_t RxData[10];
-  HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET); // Pull the cs pin HIGH to enable transmitter
-
-  //uint16_t ADC_DATA;
   
   /* USER CODE END 2 */
 
@@ -256,29 +259,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    if (transmit == 1) {
-      HAL_Delay(300);//debouncing
-      TxData[0] = 0x55; //sync field
-      TxData[1] = pid_Calc (0x34);
-      TxData[2] = (button<<0) | (indx<<1);
-      TxData[3] = checksum_Calc(TxData[1], TxData+2, 1);   //lin 2.1 includes PID, for line v1 use PID =0
-
-      //HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET); // Pull the cs pin HIGH to enable transmitter
-      HAL_Delay(100);
-
-
-      HAL_LIN_SendBreak(&huart1);
-      HAL_UART_Transmit(&huart1, TxData, 4, 1000);
-      //HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET); // Pull the cs pin LOW to disable transmitter
-      transmit = 0;
-
-      if(HAL_UART_Receive(&huart1, RxData, 6, 500) ==HAL_OK){
-        uint8_t checksum = checksum_Calc(RxData[2], RxData+3, 2);
-			  if (checksum == RxData[5]){
-				  //ADC_DATA = RxData[3] | (RxData[4]<<8);
-        }
-      }
-    }
+    
   }
   /* USER CODE END 3 */
 }
@@ -338,40 +319,6 @@ void SystemClock_Config(void)
 }
 
 /**
-  * @brief I2C1 Initialization Function
-  * @param None
-  * @retval None
-  */
-static void MX_I2C1_Init(void)
-{
-
-  /* USER CODE BEGIN I2C1_Init 0 */
-
-  /* USER CODE END I2C1_Init 0 */
-
-  /* USER CODE BEGIN I2C1_Init 1 */
-
-  /* USER CODE END I2C1_Init 1 */
-  hi2c1.Instance = I2C1;
-  hi2c1.Init.ClockSpeed = 100000;
-  hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
-  hi2c1.Init.OwnAddress1 = 0;
-  hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
-  hi2c1.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
-  hi2c1.Init.OwnAddress2 = 0;
-  hi2c1.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
-  hi2c1.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
-  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-  /* USER CODE BEGIN I2C1_Init 2 */
-
-  /* USER CODE END I2C1_Init 2 */
-
-}
-
-/**
   * @brief USART1 Initialization Function
   * @param None
   * @retval None
@@ -420,7 +367,6 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOH_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
-  __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET);
@@ -471,14 +417,38 @@ void StartDefaultTask(void *argument)
 * @param argument: Not used
 * @retval None
 */
+
+/* ===== ButtonTask ===== */
 /* USER CODE END Header_StartButtonTask */
-void StartButtonTask(void *argument)
-{
+void StartButtonTask(void *argument){
   /* USER CODE BEGIN StartButtonTask */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
+  /* buttons use pull-up: SET = released, RESET = pressed */
+  uint8_t oldHigh = GPIO_PIN_SET;
+  uint8_t oldLow  = GPIO_PIN_SET;
+  uint8_t oldStop = GPIO_PIN_SET;
+  uint8_t ev;
+
+  for (;;){
+    uint8_t h = HAL_GPIO_ReadPin(HightSpeedButton_GPIO_Port, HightSpeedButton_Pin);
+    uint8_t l = HAL_GPIO_ReadPin(LowSpeedButton_GPIO_Port,   LowSpeedButton_Pin);
+    uint8_t s = HAL_GPIO_ReadPin(StopButton_GPIO_Port,       StopButton_Pin);
+
+    /* a press = it was released before and is pressed now */
+    if (oldHigh == GPIO_PIN_SET && h == GPIO_PIN_RESET) { 
+      ev = EVT_HIGH;
+      osMessageQueuePut(buttonQueueHandle, &ev, 0, 0); 
+    }
+    if (oldLow  == GPIO_PIN_SET && l == GPIO_PIN_RESET) { 
+      ev = EVT_LOW;  
+      osMessageQueuePut(buttonQueueHandle, &ev, 0, 0); 
+    }
+    if (oldStop == GPIO_PIN_SET && s == GPIO_PIN_RESET) {
+      ev = EVT_STOP; 
+      osMessageQueuePut(buttonQueueHandle, &ev, 0, 0); 
+    }
+
+    oldHigh = h;  oldLow = l;  oldStop = s;
+    osDelay(20);                      /* check every 20 ms (also removes bounce) */
   }
   /* USER CODE END StartButtonTask */
 }
@@ -489,14 +459,37 @@ void StartButtonTask(void *argument)
 * @param argument: Not used
 * @retval None
 */
+
+/* ===== ControlTask ===== */
 /* USER CODE END Header_StartControlTask */
 void StartControlTask(void *argument)
 {
   /* USER CODE BEGIN StartControlTask */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
+  uint8_t ev;
+  uint8_t st;
+
+  for (;;){
+    /* sleep here until a button event arrives */
+    if (osMessageQueueGet(buttonQueueHandle, &ev, NULL, osWaitForever) 
+        == osOK){
+
+      if (ev == EVT_HIGH) {
+        st = STATE_HIGH;
+      }
+      else if (ev == EVT_LOW){
+        st = STATE_LOW;
+      }
+      else{
+        st = STATE_STOP;
+      }
+
+      osMutexAcquire(stateMutexHandle, osWaitForever);
+      currentState = st;
+      osMutexRelease(stateMutexHandle);
+
+      osMessageQueuePut(linQueueHandle,     &st, 0, 0);   /* tell LinTask   */
+      osMessageQueuePut(displayQueueHandle, &st, 0, 0);   /* tell LcdTask   */
+    }
   }
   /* USER CODE END StartControlTask */
 }
@@ -507,14 +500,34 @@ void StartControlTask(void *argument)
 * @param argument: Not used
 * @retval None
 */
+
+/* ===== LinTask ===== */
 /* USER CODE END Header_StartLinTask */
 void StartLinTask(void *argument)
 {
   /* USER CODE BEGIN StartLinTask */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
+  uint8_t TxData[4];
+  uint8_t dummy;
+  uint8_t st;
+
+  for (;;){
+    /* wake up when ControlTask sends something, or after 200 ms anyway */
+    osMessageQueueGet(linQueueHandle, &dummy, NULL, 200);
+
+    osMutexAcquire(stateMutexHandle, osWaitForever);
+    st = currentState;
+    osMutexRelease(stateMutexHandle);
+
+    TxData[0] = 0x55;               /* sync */
+    TxData[1] = pid_Calc(0x34); /* ID */
+    TxData[2] = st;                 /* 0=STOP 1=LOW 2=HIGH */
+    TxData[3] = checksum_Calc(TxData[1], TxData + 2, 1);
+
+    HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET); // Pull the cs pin HIGH to enable transmitter
+    HAL_LIN_SendBreak(&huart1);
+    HAL_UART_Transmit(&huart1, TxData, 4, 100);
+
+    HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET); // Pull the cs pin LOW to unable transmitter
   }
   /* USER CODE END StartLinTask */
 }
@@ -525,14 +538,22 @@ void StartLinTask(void *argument)
 * @param argument: Not used
 * @retval None
 */
+
+/* ===== LcdTask ===== */
 /* USER CODE END Header_StartLcdTask */
 void StartLcdTask(void *argument)
 {
   /* USER CODE BEGIN StartLcdTask */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
+  uint8_t st;
+
+  lcd_init();
+  show_state(STATE_STOP);
+
+  for (;;){
+    if (osMessageQueueGet(displayQueueHandle, &st, NULL, osWaitForever) 
+      == osOK){
+      show_state(st);
+    }
   }
   /* USER CODE END StartLcdTask */
 }
