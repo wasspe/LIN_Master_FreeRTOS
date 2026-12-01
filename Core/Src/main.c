@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "LIN.h"
 #include "cmsis_os.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -95,6 +96,16 @@ osMessageQueueId_t displayQueueHandle;
 const osMessageQueueAttr_t displayQueue_attributes = {
   .name = "displayQueue"
 };
+/* Definitions for stateMutex */
+osMutexId_t stateMutexHandle;
+const osMutexAttr_t stateMutex_attributes = {
+  .name = "stateMutex"
+};
+/* Definitions for lcdMutex */
+osMutexId_t lcdMutexHandle;
+const osMutexAttr_t lcdMutex_attributes = {
+  .name = "lcdMutex"
+};
 /* USER CODE BEGIN PV */
 int button = 0, transmit = 0;
 /* USER CODE END PV */
@@ -116,39 +127,7 @@ void StartLcdTask(void *argument);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-uint8_t pid_Calc (uint8_t ID){
-  if (ID > 0x3F) Error_Handler();
 
-  uint8_t IDBuf[6];
-  for (int i=0; i<6; i++){
-    IDBuf[i] = (ID>>i)&0x01;
-  }
-
-  uint8_t P0 = (IDBuf[0]^IDBuf[1]^IDBuf[2]^IDBuf[4])&0x01;
-  uint8_t P1 = ~((IDBuf[1]^IDBuf[3]^IDBuf[4]^IDBuf[5])&0x01);
-  ID = ID | (P0<<6) | (P1<<7);
-
-  return ID;
-}
-
-uint8_t checksum_Calc (uint8_t PID, uint8_t *data, int size){
-  uint8_t buffer[size+2];
-  uint16_t sum = 0;
-  buffer[0] = PID;
-  for (int i=0; i<size; i++)
-  {
-    buffer[i+1] = data[i];
-  }
-
-  for (int i=0; i<size+1; i++)
-  {
-    sum += buffer[i];
-    if (sum>0xff) sum = sum-0xFF;
-  }
-
-  sum = 0xFF-sum;
-  return sum;
-}
 
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin){
   static uint32_t last_tick = 0;
@@ -208,6 +187,12 @@ int main(void)
 
   /* Init scheduler */
   osKernelInitialize();
+  /* Create the mutex(es) */
+  /* creation of stateMutex */
+  stateMutexHandle = osMutexNew(&stateMutex_attributes);
+
+  /* creation of lcdMutex */
+  lcdMutexHandle = osMutexNew(&lcdMutex_attributes);
 
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
