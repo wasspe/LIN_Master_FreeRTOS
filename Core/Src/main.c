@@ -115,7 +115,6 @@ osMutexId_t lcdMutexHandle;
 const osMutexAttr_t lcdMutex_attributes = {
   .name = "lcdMutex"
 };
-
 /* USER CODE BEGIN PV */
 uint8_t currentState = STATE_STOP;      /* protected by stateMutex */
 /* USER CODE END PV */
@@ -171,14 +170,14 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-  I2C1_Init();
+  
   /* USER CODE END Init */
 
   /* Configure the system clock */
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  I2C1_Init();
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -371,8 +370,8 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : StopButton_Pin LowSpeedButton_Pin HightSpeedButton_Pin */
-  GPIO_InitStruct.Pin = StopButton_Pin|LowSpeedButton_Pin|HightSpeedButton_Pin;
+  /*Configure GPIO pins : StopButton_Pin HightSpeedButton_Pin LowSpeedButton_Pin */
+  GPIO_InitStruct.Pin = StopButton_Pin|HightSpeedButton_Pin|LowSpeedButton_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
@@ -462,8 +461,7 @@ void StartButtonTask(void *argument){
 
 /* ===== ControlTask ===== */
 /* USER CODE END Header_StartControlTask */
-void StartControlTask(void *argument)
-{
+void StartControlTask(void *argument){
   /* USER CODE BEGIN StartControlTask */
   uint8_t ev;
   uint8_t st;
@@ -503,8 +501,7 @@ void StartControlTask(void *argument)
 
 /* ===== LinTask ===== */
 /* USER CODE END Header_StartLinTask */
-void StartLinTask(void *argument)
-{
+void StartLinTask(void *argument){
   /* USER CODE BEGIN StartLinTask */
   uint8_t TxData[4];
   uint8_t dummy;
@@ -547,11 +544,13 @@ void StartLcdTask(void *argument)
   uint8_t st;
 
   lcd_init();
+  lcd_clear();
   show_state(STATE_STOP);
 
   for (;;){
     if (osMessageQueueGet(displayQueueHandle, &st, NULL, osWaitForever) 
       == osOK){
+      lcd_clear();
       show_state(st);
     }
   }

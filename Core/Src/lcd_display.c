@@ -35,7 +35,7 @@ static void lcd_send(uint8_t byte, uint8_t rs)
 void lcd_send_cmd(uint8_t cmd)
 {
     lcd_send(cmd, 0);
-    if (cmd == 0x01 || cmd == 0x02) delay_ms(2);       // clear / home are slow
+    if (cmd == 0x01 || cmd == 0x02) delay_ms(5);       // clear / home are slow
 }
 
 void lcd_send_data(uint8_t data)

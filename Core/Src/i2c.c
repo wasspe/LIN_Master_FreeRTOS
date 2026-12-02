@@ -43,6 +43,7 @@ void I2C1_Init(void){
 }
 
 void I2C1_Start(uint8_t address, uint8_t direction){
+    while (I2C1->SR2 & (1 << 1)) {}     // wait for bus free
     I2C1->CR1 |=(1 << 8);                   //generate start condition
     while (!(I2C1->SR1 & (1 << 0))) {}      //wait until start bit is set
 
@@ -52,7 +53,8 @@ void I2C1_Start(uint8_t address, uint8_t direction){
 }
 
 void I2C1_Stop(void) {
-    I2C1->CR1 |= I2C_CR1_STOP;              // Generate stop condition
+    I2C1->CR1 |= (1 << 9);              
+    while (I2C1->CR1 & (1 << 9)) {}     // wait until STOP is really done
 }
 
 void I2C1_Write(uint8_t data) {
