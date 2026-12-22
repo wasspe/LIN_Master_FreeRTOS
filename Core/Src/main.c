@@ -39,11 +39,20 @@
 #define EVT_HIGH    0
 #define EVT_LOW     1
 #define EVT_STOP    2
+/* rain events: EVT_RAIN + level  ->  3 = dry, 4 = light rain, 5 = heavy rain */
+#define EVT_RAIN    3
 
 /* motor states */
 #define STATE_STOP  0
 #define STATE_LOW   1
 #define STATE_HIGH  2
+
+/* rain sensor ADC thresholds (0..4095), the value DROPS when the plate gets wet.
+   ON and OFF are different so the motor does not flicker near the limit */
+#define RAIN_LOW_ON     2700 //Below 2800: go from STOP to LOW
+#define RAIN_LOW_OFF    3100 //At 3100 or more: go from LOW back to STOP
+#define RAIN_HIGH_ON    1200 //Below 1000: go to HIGH
+#define RAIN_HIGH_OFF   1800
 
 /* USER CODE END PD */
 
@@ -55,12 +64,12 @@
 /* Private variables ---------------------------------------------------------*/
 UART_HandleTypeDef huart1;
 
-/* Definitions for defaultTask */
-osThreadId_t defaultTaskHandle;
-const osThreadAttr_t defaultTask_attributes = {
-  .name = "defaultTask",
-  .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
+/* Definitions for RainTask */
+osThreadId_t RainTaskHandle;
+const osThreadAttr_t RainTask_attributes = {
+  .name = "RainTask",
+  .stack_size = 256 * 4,
+  .priority = (osPriority_t) osPriorityBelowNormal,
 };
 /* Definitions for ButtonTask */
 osThreadId_t ButtonTaskHandle;
@@ -100,23 +109,19 @@ osMessageQueueId_t linQueueHandle;
 const osMessageQueueAttr_t linQueue_attributes = {
   .name = "linQueue"
 };
-/* Definitions for displayQueue */
-osMessageQueueId_t displayQueueHandle;
-const osMessageQueueAttr_t displayQueue_attributes = {
-  .name = "displayQueue"
-};
 /* Definitions for stateMutex */
 osMutexId_t stateMutexHandle;
 const osMutexAttr_t stateMutex_attributes = {
   .name = "stateMutex"
 };
-/* Definitions for lcdMutex */
-osMutexId_t lcdMutexHandle;
-const osMutexAttr_t lcdMutex_attributes = {
-  .name = "lcdMutex"
+/* Definitions for displaySem */
+osSemaphoreId_t displaySemHandle;
+const osSemaphoreAttr_t displaySem_attributes = {
+  .name = "displaySem"
 };
 /* USER CODE BEGIN PV */
 uint8_t currentState = STATE_STOP;      /* protected by stateMutex */
+volatile uint16_t rainValue = 4095;     /* last ADC value, watch it to tune */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -130,7 +135,7 @@ void StartLinTask(void *argument);
 void StartLcdTask(void *argument);
 
 /* USER CODE BEGIN PFP */
-
+static void Rain_ADC_Init(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -144,12 +149,51 @@ static void show_state(uint8_t st)
   else if (st == STATE_LOW) line = "Mode: LOW SPEED";
   else                      line = "Mode: STOP";
 
-  osMutexAcquire(lcdMutexHandle, osWaitForever);
+  lcd_clear();
   lcd_set_cursor(0, 0);
   lcd_print("LIN MASTER");
   lcd_set_cursor(1, 0);
   lcd_print(line);
-  osMutexRelease(lcdMutexHandle);
+}
+
+/* ADC1 channel 0 = PA0 (pin already set to analog in MX_GPIO_Init) */
+static void Rain_ADC_Init(void)
+{
+  __HAL_RCC_ADC1_CLK_ENABLE();
+
+  ADC123_COMMON->CCR &= ~ADC_CCR_ADCPRE;
+  ADC123_COMMON->CCR |= ADC_CCR_ADCPRE_0;   /* PCLK2 90 MHz / 4 = 22.5 MHz */
+
+  ADC1->CR1 = 0;                            /* 12-bit, single channel */
+  ADC1->CR2 = 0;                            /* single conversion, software start */
+  ADC1->SMPR2 |= ADC_SMPR2_SMP0;            /* channel 0: 480 cycles */
+  ADC1->SQR1 = 0;                           /* 1 conversion in the sequence */
+  ADC1->SQR3 = 0;                           /* first conversion = channel 0 */
+  ADC1->CR2 |= ADC_CR2_ADON;                /* ADC on */
+  HAL_Delay(1);                             /* let it stabilize */
+}
+
+/* average of 8 readings to remove noise */
+static uint16_t Rain_Read(void)
+{
+  uint32_t sum = 0;
+
+  for (int i = 0; i < 8; i++) {
+    ADC1->CR2 |= ADC_CR2_SWSTART;
+    while (!(ADC1->SR & ADC_SR_EOC)) { }
+    sum += ADC1->DR;                        /* reading DR clears EOC */
+  }
+  return (uint16_t)(sum / 8);
+}
+
+/* convert the ADC value to a motor state, using the previous level */
+static uint8_t Rain_Level(uint16_t value, uint8_t oldLevel)
+{
+  if (value < RAIN_HIGH_ON) return STATE_HIGH;
+  if (oldLevel == STATE_HIGH && value < RAIN_HIGH_OFF) return STATE_HIGH;
+  if (value < RAIN_LOW_ON) return STATE_LOW;
+  if (oldLevel != STATE_STOP && value < RAIN_LOW_OFF) return STATE_LOW;
+  return STATE_STOP;
 }
 /* USER CODE END 0 */
 
@@ -184,7 +228,7 @@ int main(void)
   MX_GPIO_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-  
+  Rain_ADC_Init();
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -193,12 +237,13 @@ int main(void)
   /* creation of stateMutex */
   stateMutexHandle = osMutexNew(&stateMutex_attributes);
 
-  /* creation of lcdMutex */
-  lcdMutexHandle = osMutexNew(&lcdMutex_attributes);
-
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
   /* USER CODE END RTOS_MUTEX */
+
+  /* Create the semaphores(s) */
+  /* creation of displaySem */
+  displaySemHandle = osSemaphoreNew(1, 0, &displaySem_attributes);
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
   /* add semaphores, ... */
@@ -215,16 +260,14 @@ int main(void)
   /* creation of linQueue */
   linQueueHandle = osMessageQueueNew (4, sizeof(uint8_t), &linQueue_attributes);
 
-  /* creation of displayQueue */
-  displayQueueHandle = osMessageQueueNew (4, sizeof(uint8_t), &displayQueue_attributes);
-
   /* USER CODE BEGIN RTOS_QUEUES */
-  /* add queues, ... */
+  uint8_t initSt = STATE_STOP;
+  osMessageQueuePut(linQueueHandle, &initSt, 0, 0);
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
-  /* creation of defaultTask */
-  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  /* creation of RainTask */
+  RainTaskHandle = osThreadNew(StartDefaultTask, NULL, &RainTask_attributes);
 
   /* creation of ButtonTask */
   ButtonTaskHandle = osThreadNew(StartButtonTask, NULL, &ButtonTask_attributes);
@@ -376,6 +419,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
+  /*Configure GPIO pin : PA0 */
+  GPIO_InitStruct.Pin = GPIO_PIN_0;
+  GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
   /*Configure GPIO pin : CS_Pin */
   GPIO_InitStruct.Pin = CS_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
@@ -402,10 +451,24 @@ static void MX_GPIO_Init(void)
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
-  /* Infinite loop */
-  for(;;)
+  /* ===== RainTask ===== */
+  uint8_t level = STATE_STOP;
+  uint8_t sentLevel = STATE_STOP;
+  uint8_t ev;
+
+  for (;;)
   {
-    osDelay(1);
+    rainValue = Rain_Read();
+    level = Rain_Level(rainValue, level);
+
+    /* tell ControlTask only when the rain level changes */
+    if (level != sentLevel) {
+      ev = EVT_RAIN + level;
+      if (osMessageQueuePut(buttonQueueHandle, &ev, 0, 0) == osOK) {
+        sentLevel = level;
+      }
+    }
+    osDelay(200);
   }
   /* USER CODE END 5 */
 }
@@ -419,7 +482,8 @@ void StartDefaultTask(void *argument)
 
 /* ===== ButtonTask ===== */
 /* USER CODE END Header_StartButtonTask */
-void StartButtonTask(void *argument){
+void StartButtonTask(void *argument)
+{
   /* USER CODE BEGIN StartButtonTask */
   /* buttons use pull-up: SET = released, RESET = pressed */
   uint8_t oldHigh = GPIO_PIN_SET;
@@ -461,32 +525,39 @@ void StartButtonTask(void *argument){
 
 /* ===== ControlTask ===== */
 /* USER CODE END Header_StartControlTask */
-void StartControlTask(void *argument){
+void StartControlTask(void *argument)
+{
   /* USER CODE BEGIN StartControlTask */
   uint8_t ev;
   uint8_t st;
+  uint8_t lastSt      = STATE_STOP;
+  uint8_t buttonState = STATE_STOP;
+  uint8_t rainState   = STATE_STOP;
 
   for (;;){
-    /* sleep here until a button event arrives */
+    /* sleep here until a button or rain event arrives */
     if (osMessageQueueGet(buttonQueueHandle, &ev, NULL, osWaitForever) 
         == osOK){
 
-      if (ev == EVT_HIGH) {
-        st = STATE_HIGH;
-      }
-      else if (ev == EVT_LOW){
-        st = STATE_LOW;
-      }
-      else{
-        st = STATE_STOP;
-      }
+      if (ev == EVT_HIGH)      buttonState = STATE_HIGH;
+      else if (ev == EVT_LOW)  buttonState = STATE_LOW;
+      else if (ev == EVT_STOP) buttonState = STATE_STOP;
+      else                     rainState   = ev - EVT_RAIN;
 
-      osMutexAcquire(stateMutexHandle, osWaitForever);
-      currentState = st;
-      osMutexRelease(stateMutexHandle);
+      /* priority: buttons first, rain sensor only when buttons are in STOP */
+      st = (buttonState != STATE_STOP) ? buttonState : rainState;
 
-      osMessageQueuePut(linQueueHandle,     &st, 0, 0);   /* tell LinTask   */
-      osMessageQueuePut(displayQueueHandle, &st, 0, 0);   /* tell LcdTask   */
+      /* send on every button press, or when the rain changes the result */
+      if (ev < EVT_RAIN || st != lastSt) {
+        lastSt = st;
+
+        osMutexAcquire(stateMutexHandle, osWaitForever);
+        currentState = st;
+        osMutexRelease(stateMutexHandle);
+
+        osMessageQueuePut(linQueueHandle, &st, 0, 0);   /* tell LinTask */
+        osSemaphoreRelease(displaySemHandle);           /* wake LcdTask */
+      }
     }
   }
   /* USER CODE END StartControlTask */
@@ -501,30 +572,26 @@ void StartControlTask(void *argument){
 
 /* ===== LinTask ===== */
 /* USER CODE END Header_StartLinTask */
-void StartLinTask(void *argument){
+void StartLinTask(void *argument)
+{
   /* USER CODE BEGIN StartLinTask */
   uint8_t TxData[4];
-  uint8_t dummy;
   uint8_t st;
 
   for (;;){
-    /* wake up when ControlTask sends something, or after 200 ms anyway */
-    osMessageQueueGet(linQueueHandle, &dummy, NULL, 200);
+    /* sleep until ControlTask sends a new state, no timeout */
+    if (osMessageQueueGet(linQueueHandle, &st, NULL, osWaitForever) == osOK){
 
-    osMutexAcquire(stateMutexHandle, osWaitForever);
-    st = currentState;
-    osMutexRelease(stateMutexHandle);
+      TxData[0] = 0x55;
+      TxData[1] = pid_Calc(0x34);
+      TxData[2] = st;
+      TxData[3] = checksum_Calc(TxData[1], TxData + 2, 1);
 
-    TxData[0] = 0x55;               /* sync */
-    TxData[1] = pid_Calc(0x34); /* ID */
-    TxData[2] = st;                 /* 0=STOP 1=LOW 2=HIGH */
-    TxData[3] = checksum_Calc(TxData[1], TxData + 2, 1);
-
-    HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET); // Pull the cs pin HIGH to enable transmitter
-    HAL_LIN_SendBreak(&huart1);
-    HAL_UART_Transmit(&huart1, TxData, 4, 100);
-
-    HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET); // Pull the cs pin LOW to unable transmitter
+      HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET);
+      HAL_LIN_SendBreak(&huart1);
+      HAL_UART_Transmit(&huart1, TxData, 4, 100);
+      HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET);
+    }
   }
   /* USER CODE END StartLinTask */
 }
@@ -548,11 +615,13 @@ void StartLcdTask(void *argument)
   show_state(STATE_STOP);
 
   for (;;){
-    if (osMessageQueueGet(displayQueueHandle, &st, NULL, osWaitForever) 
-      == osOK){
-      lcd_clear();
-      show_state(st);
-    }
+    osSemaphoreAcquire(displaySemHandle, osWaitForever);   /* sleep until signaled */
+
+    osMutexAcquire(stateMutexHandle, osWaitForever);
+    st = currentState;                                     /* read the real state */
+    osMutexRelease(stateMutexHandle);
+
+    show_state(st);
   }
   /* USER CODE END StartLcdTask */
 }

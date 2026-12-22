@@ -63,6 +63,8 @@ void Error_Handler(void);
 #define HightSpeedButton_GPIO_Port GPIOC
 #define LowSpeedButton_Pin GPIO_PIN_1
 #define LowSpeedButton_GPIO_Port GPIOC
+#define Rain_Pin GPIO_PIN_0
+#define Rain_GPIO_Port GPIOA
 #define CS_Pin GPIO_PIN_7
 #define CS_GPIO_Port GPIOC
 
