@@ -36,7 +36,7 @@ An STM32 master node reads three buttons and a rain sensor, selects a mode (STOP
 | PA0 | ADC1 channel 0 | Rain sensor AO |
 | PB6 | I2C1 SCL | LCD SCL |
 | PB7 | I2C1 SDA | LCD SDA |
-| PC13 | STOP button | Button to GND |
+| PC13 | STOP button | On-board user button B1 |
 | PC1 | LOW button | Button to GND |
 | PC0 | HIGH button | Button to GND |
 
