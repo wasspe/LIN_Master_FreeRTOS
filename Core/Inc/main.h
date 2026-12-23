@@ -59,8 +59,8 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define StopButton_Pin GPIO_PIN_13
 #define StopButton_GPIO_Port GPIOC
-#define HightSpeedButton_Pin GPIO_PIN_0
-#define HightSpeedButton_GPIO_Port GPIOC
+#define HighSpeedButton_Pin GPIO_PIN_0
+#define HighSpeedButton_GPIO_Port GPIOC
 #define LowSpeedButton_Pin GPIO_PIN_1
 #define LowSpeedButton_GPIO_Port GPIOC
 #define Rain_Pin GPIO_PIN_0
