@@ -4,7 +4,7 @@ A college RTOS project that combines **FreeRTOS** with the **LIN bus**, which I 
 
 An STM32 master node reads three buttons and a rain sensor, selects a mode (STOP, LOW or HIGH), shows it on an LCD and sends it to a slave node over LIN.
 
-> This repository contains the **master** code. The slave code will be published in a separate repository.
+> This repository contains the **master** code. The slave code is in [LIN_Slave](https://github.com/wasspe/LIN_Slave).
 
 ## Features
 
@@ -163,10 +163,12 @@ CMakeLists.txt
 
 ## Next steps
 
-- Publish the slave repository and link it here
 - Send frames periodically
 - Read a status response from the slave
 
 ## Author
 
 Mohamed Wassim Ben Ayed, ENISo Sousse
+## Credits and license
+
+The LIN code is based on the ControllersTech LIN tutorial. My code is under the [MIT License](LICENSE). ST HAL, CMSIS and FreeRTOS files keep their own licenses.
