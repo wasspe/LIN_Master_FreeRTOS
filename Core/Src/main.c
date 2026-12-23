@@ -413,8 +413,8 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : StopButton_Pin HightSpeedButton_Pin LowSpeedButton_Pin */
-  GPIO_InitStruct.Pin = StopButton_Pin|HightSpeedButton_Pin|LowSpeedButton_Pin;
+  /*Configure GPIO pins : StopButton_Pin HighSpeedButton_Pin LowSpeedButton_Pin */
+  GPIO_InitStruct.Pin = StopButton_Pin|HighSpeedButton_Pin|LowSpeedButton_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
@@ -492,7 +492,7 @@ void StartButtonTask(void *argument)
   uint8_t ev;
 
   for (;;){
-    uint8_t h = HAL_GPIO_ReadPin(HightSpeedButton_GPIO_Port, HightSpeedButton_Pin);
+    uint8_t h = HAL_GPIO_ReadPin(HighSpeedButton_GPIO_Port, HighSpeedButton_Pin);
     uint8_t l = HAL_GPIO_ReadPin(LowSpeedButton_GPIO_Port,   LowSpeedButton_Pin);
     uint8_t s = HAL_GPIO_ReadPin(StopButton_GPIO_Port,       StopButton_Pin);
 
