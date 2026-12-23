@@ -32,13 +32,13 @@ An STM32 master node reads three buttons and a rain sensor, selects a mode (STOP
 |---|---|---|
 | PA9 | USART1 TX | MCP2003 TXD |
 | PA10 | USART1 RX | MCP2003 RXD |
-| TODO | Transceiver enable | MCP2003 CS |
+| PC7 | Transceiver enable | MCP2003 CS |
 | PA0 | ADC1 channel 0 | Rain sensor AO |
 | PB6 | I2C1 SCL | LCD SCL |
 | PB7 | I2C1 SDA | LCD SDA |
-| TODO (port C) | STOP button | Button to GND |
-| TODO (port C) | LOW button | Button to GND |
-| TODO (port C) | HIGH button | Button to GND |
+| PC13 | STOP button | Button to GND |
+| PC1 | LOW button | Button to GND |
+| PC0 | HIGH button | Button to GND |
 
 The buttons use the internal pull-ups, so a pressed button reads low.
 
@@ -129,11 +129,11 @@ USART1 in LIN mode, 9600 baud, 8N1.
 **Tools:** `arm-none-eabi-gcc`, CMake, Ninja, STM32CubeProgrammer. STM32CubeMX is only needed to change the `.ioc` configuration.
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/wasspe/LIN_Master_FreeRTOS.git
+cd LIN_Master_FreeRTOS
 cmake --preset Debug
 cmake --build --preset Debug
-STM32_Programmer_CLI -c port=SWD -w build/Debug/<project-name>.elf -rst
+STM32_Programmer_CLI -c port=SWD -w build/Debug/LIN_Master.elf -rst
 ```
 
 After regenerating code with CubeMX, check that `LIN.c`, `i2c.c` and `lcd_display.c` are still listed in `CMakeLists.txt`.

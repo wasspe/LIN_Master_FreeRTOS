@@ -49,9 +49,9 @@
 
 /* rain sensor ADC thresholds (0..4095), the value DROPS when the plate gets wet.
    ON and OFF are different so the motor does not flicker near the limit */
-#define RAIN_LOW_ON     2700 //Below 2800: go from STOP to LOW
+#define RAIN_LOW_ON     2700 //Below 2700: go from STOP to LOW
 #define RAIN_LOW_OFF    3100 //At 3100 or more: go from LOW back to STOP
-#define RAIN_HIGH_ON    1200 //Below 1000: go to HIGH
+#define RAIN_HIGH_ON    1200 //Below 1200: go to HIGH
 #define RAIN_HIGH_OFF   1800
 
 /* USER CODE END PD */
